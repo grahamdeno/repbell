@@ -414,6 +414,14 @@ that I move regularly.
 - Notifications are scheduled a day or two ahead within iOS's limit of 64, and topped up when the app opens or a set
   is logged.
 
+### 21. Bug: resume after a pause showed missed sets as due, one after another (approved 2026-11-30; in 1.0)
+- Now: after a pause of a day or more, missed sets came back as due one after another, so sets were logged wrongly.
+- Expected: Given a program paused for any length of time, when it resumes, at most one set is due, missed sets stay
+  missed, and the remaining sets keep their spacing from the moment of resume. A day paused after its sets ended
+  resumes on the next program day.
+- Reproduce: pause on the evening of a day with some sets done and some missed, then resume two days later in the
+  morning.
+
 ## Small follow-ups
 
 - Missed Day 1 test: the test stays open and Day 1 moves (decided 17 Nov). Not yet checked against the code.

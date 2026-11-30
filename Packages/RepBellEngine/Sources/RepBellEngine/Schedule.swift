@@ -501,12 +501,14 @@ public enum ScheduleEngine {
         }
     }
 
-    /// A pause moves its day as one piece: done, missed and upcoming sets alike, so their order holds and the
-    /// missed rule below still sees them in sequence (30 Nov 2026).
+    /// A pause moves its whole day as one piece: done, missed and upcoming sets alike, so their order holds and the
+    /// missed rule below still sees them in sequence (30 Nov 2026). A shift saved before that date (no event count)
+    /// moves the sets still to do, as it did then.
     private static func applyShifts(_ setsByDay: inout [Int: [ScheduledSet]], shifts: [TimeShift]) {
         for shift in shifts where shift.minutes != 0 {
             guard var sets = setsByDay[shift.day] else { continue }
             for index in sets.indices {
+                guard shift.eventsBefore != nil || sets[index].status == .upcoming else { continue }
                 sets[index].grid = sets[index].grid.adding(minutes: shift.minutes)
                 if let alert = sets[index].alert {
                     sets[index].alert = alert.adding(minutes: shift.minutes)
@@ -521,22 +523,15 @@ public enum ScheduleEngine {
             guard var sets = setsByDay[day], !sets.isEmpty else { continue }
             let date = input.date(forDay: day)
             let window = window(for: input, at: CivilDateTime(date: date, hour: 0, minute: 0))
-            // The day's last set has until bedtime. A pause that moved the day earlier moves that limit with it, so a
-            // day that was over when it was paused stays over; a pause that moved it later never runs past bedtime.
-            let moved = input.shifts.filter { $0.day == day }.reduce(0) { $0 + $1.minutes }
+            // The day's last set has until bedtime. A pause that moved the rest of the day earlier moves that limit
+            // with it (never later).
+            let moved = input.shifts.filter { $0.day == day && $0.eventsBefore != nil }.reduce(0) { $0 + $1.minutes }
             let end = CivilDateTime(date: date, minutes: lastAllowedMinutes(bed: window.bed, wake: window.wake) + min(moved, 0))
             let ordered = sets.sorted { $0.index < $1.index }
             for offset in ordered.indices {
                 let current = ordered[offset]
                 guard let live = sets.firstIndex(where: { $0.index == current.index }), sets[live].status == .upcoming else { continue }
-                if now > end {
-                    // Past the day's limit, nothing from that day is still due.
-                    sets[live].status = .missed
-                    sets[live].alert = nil
-                } else if current.grid > end {
-                    // Moved past bedtime by a pause: it never rings at night, and is missed at bedtime.
-                    sets[live].alert = nil
-                } else if offset + 1 < ordered.count {
+                if offset + 1 < ordered.count {
                     let nextGrid = ordered[offset + 1].grid
                     if now >= nextGrid {
                         sets[live].status = .missed

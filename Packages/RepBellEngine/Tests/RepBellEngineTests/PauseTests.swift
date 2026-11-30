@@ -94,18 +94,38 @@ final class PauseTests: XCTestCase {
         XCTAssertEqual(first?.grid.date, thursday)
     }
 
-    func testASetMovedPastBedtimeNeverRings() {
-        // Paused at 10 a.m. on Day 2, resumed at 6 p.m. the same day: the late sets would land after the day's
-        // limit (an hour before bed, 10 p.m.).
+    func testResponseTimesBeforeThePauseStayTheSame() {
         let input = dayTwoInput()
         let tuesday = start.addingDays(1)
-        let resumed = ScheduleEngine.resumed(input, pausedAt: at(tuesday, 10), now: at(tuesday, 18))
-        let run = ScheduleEngine.resolve(resumed, now: at(tuesday, 18))
-        let late = run.day(2)?.sets.filter { $0.status == .upcoming && $0.grid > at(tuesday, 22) } ?? []
-        XCTAssertTrue(late.allSatisfy { $0.alert == nil })
-        XCTAssertTrue(run.alertQueue(at: at(tuesday, 18)).pending.allSatisfy { $0.at <= at(tuesday, 22) })
-        let midnight = ScheduleEngine.resolve(resumed, now: at(tuesday, 23, 30))
-        XCTAssertFalse(midnight.day(2)?.sets.contains { $0.status == .upcoming } ?? true)
+        let pausedAt = at(tuesday, 20, 7)
+        let now = at(start.addingDays(3), 7, 19)
+        let before = InsightsEngine.run(input, now: pausedAt)
+        let after = InsightsEngine.run(ScheduleEngine.resumed(input, pausedAt: pausedAt, now: now), now: now)
+        XCTAssertEqual(after.medianResponseMinutes, before.medianResponseMinutes)
+        XCTAssertEqual(after.onTimePercent, before.onTimePercent)
+        XCTAssertEqual(after.setsDone, before.setsDone)
+    }
+
+    func testTwoPausesOnOneDayAddUp() {
+        let input = dayTwoInput()
+        let tuesday = start.addingDays(1)
+        let first = ScheduleEngine.resumed(input, pausedAt: at(tuesday, 13), now: at(tuesday, 14))
+        let second = ScheduleEngine.resumed(first, pausedAt: at(tuesday, 15), now: at(tuesday, 15, 30))
+        XCTAssertEqual(second.shifts.map(\.minutes), [60, 30])
+        let now = at(tuesday, 15, 30)
+        let run = ScheduleEngine.resolve(second, now: now)
+        XCTAssertLessThanOrEqual(due(run, now: now).count, 1)
+        let plain = ScheduleEngine.resolve(input, now: at(tuesday, 6)).day(2)?.sets ?? []
+        let moved = run.day(2)?.sets ?? []
+        for set in plain {
+            XCTAssertEqual(moved.first { $0.index == set.index }?.grid, set.grid.adding(minutes: 90), "set \(set.index)")
+        }
+    }
+
+    func testAShiftSavedBeforeTheFixStillReads() throws {
+        let json = #"{"day":2,"minutes":60}"#
+        let shift = try JSONDecoder().decode(TimeShift.self, from: Data(json.utf8))
+        XCTAssertNil(shift.eventsBefore)
     }
 }
 

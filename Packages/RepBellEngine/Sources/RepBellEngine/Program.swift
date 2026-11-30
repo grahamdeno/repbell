@@ -52,7 +52,7 @@ public struct ScheduledSet: Equatable, Identifiable, Sendable {
     public var day: Int
     public var index: Int
     public var reps: Int
-    /// Original grid time. Snooze and pause never move this for other sets.
+    /// Grid time. Snooze never moves this for other sets; a pause moves its whole day.
     public var grid: CivilDateTime
     /// When the alert fires. Nil once the set is missed or has no alert.
     public var alert: CivilDateTime?
@@ -104,13 +104,18 @@ public struct ScheduledDay: Equatable, Sendable {
 }
 
 public struct TimeShift: Equatable, Codable, Sendable {
-    /// Program day that a pause moved, as one piece (every set, and its bedtime limit). Other days stay on the grid.
+    /// Program day a pause moved. Other days stay on the grid.
     public var day: Int
     public var minutes: Int
+    /// How many events were logged before the pause. Set from 30 Nov 2026: the whole day moves, and Insights
+    /// measures sets logged before the pause against their time before the move. Shifts saved earlier have none and
+    /// move only the sets still to do.
+    public var eventsBefore: Int?
 
-    public init(day: Int, minutes: Int) {
+    public init(day: Int, minutes: Int, eventsBefore: Int? = nil) {
         self.day = day
         self.minutes = minutes
+        self.eventsBefore = eventsBefore
     }
 }
 

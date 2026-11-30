@@ -36,7 +36,7 @@ extension ScheduleEngine {
         }
         let slide = now.minutes - pausedAt.minutes
         if slide != 0 {
-            run.shifts.append(TimeShift(day: programDay, minutes: slide))
+            run.shifts.append(TimeShift(day: programDay, minutes: slide, eventsBefore: run.events.count))
         }
         return run
     }
