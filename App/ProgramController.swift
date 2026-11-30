@@ -611,17 +611,7 @@ final class ProgramController {
 
     func resume() {
         guard let paused = library.current?.pausedAt, var run = library.current else { return }
-        let now = CivilDateTime.local(Date())
-        let dayGap = now.date.dayNumber - paused.date.dayNumber
-        let minuteSlide = now.minutes - paused.minutes
-        let programDay = run.input.dayNumber(on: paused.date) ?? 1
-        if dayGap > 0 {
-            run.input.start = run.input.start.addingDays(dayGap)
-            run.input.events = run.input.events.map { $0.adding(days: dayGap) }
-        }
-        if minuteSlide != 0 {
-            run.input.shifts.append(TimeShift(day: programDay, minutes: minuteSlide))
-        }
+        run.input = ScheduleEngine.resumed(run.input, pausedAt: paused, now: CivilDateTime.local(Date()))
         run.pausedAt = nil
         library.current = run
         persist()

@@ -104,7 +104,7 @@ public struct ScheduledDay: Equatable, Sendable {
 }
 
 public struct TimeShift: Equatable, Codable, Sendable {
-    /// Program day whose still-upcoming sets move forward. Other days stay on the grid.
+    /// Program day that a pause moved, as one piece (every set, and its bedtime limit). Other days stay on the grid.
     public var day: Int
     public var minutes: Int
 
