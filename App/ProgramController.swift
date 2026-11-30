@@ -358,7 +358,7 @@ final class ProgramController {
     func undoBusy() {
         guard activeBusyEnd() != nil, var run = library.current else { return }
         if let index = run.input.events.lastIndex(where: { if case .busy = $0 { return true } else { return false } }) {
-            run.input.events.remove(at: index)
+            run.input.removeEvent(at: index)
             library.current = run
             persist()
             Haptics.play(.tap)

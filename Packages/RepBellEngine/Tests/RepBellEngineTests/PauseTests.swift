@@ -108,6 +108,20 @@ final class PauseTests: XCTestCase {
         }
     }
 
+    func testUndoingABusyHourKeepsThePauseInPlace() {
+        let tuesday = start.addingDays(1)
+        var input = dayTwoInput()
+        input.events.append(.busy(at: at(tuesday, 13)))
+        input = ScheduleEngine.resumed(input, pausedAt: at(tuesday, 13, 7), now: at(tuesday, 13, 30))
+        let count = input.events.count
+        XCTAssertEqual(input.shifts.last?.eventsBefore, count)
+        input.events.append(.snooze(day: 2, index: 0, at: at(tuesday, 13, 40)))
+        input.removeEvent(at: count - 1)
+        XCTAssertEqual(input.shifts.last?.eventsBefore, count - 1)
+        XCTAssertEqual(input.events.count, count)
+        if case .snooze = input.events[count - 1] {} else { XCTFail("the snooze after the pause should remain") }
+    }
+
     func testLoggingTheDueSetAfterResumeDoesNotBringAnother() {
         var input = dayTwoInput()
         let tuesday = start.addingDays(1)

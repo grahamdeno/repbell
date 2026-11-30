@@ -48,3 +48,16 @@ extension ScheduleEngine {
         run.events = run.events.map { $0.adding(days: days) }
     }
 }
+
+extension RunInput {
+    /// Removes one logged event (undoing a Busy hour), keeping each pause's count of events before it right.
+    public mutating func removeEvent(at index: Int) {
+        guard events.indices.contains(index) else { return }
+        events.remove(at: index)
+        for shift in shifts.indices {
+            if let before = shifts[shift].eventsBefore, before > index {
+                shifts[shift].eventsBefore = before - 1
+            }
+        }
+    }
+}
