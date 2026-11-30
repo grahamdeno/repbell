@@ -1,8 +1,8 @@
 import XCTest
 @testable import RepBellEngine
 
-/// Pause and resume (fixed 30 Nov 2026): resuming after days away brings back one due set at most, never a run of
-/// missed sets one after another.
+/// Pause and resume (fixed 30 Nov 2026): resuming never brings back a run of missed sets one after another. A later
+/// day starts the next program day; the same day carries on; nothing rings after hours.
 final class PauseTests: XCTestCase {
     private let start = CivilDate(year: 2026, month: 11, day: 23) // Monday
     private let wake = ClockTime(hour: 7)
@@ -28,7 +28,7 @@ final class PauseTests: XCTestCase {
         run.days.flatMap(\.sets).filter { $0.status == .upcoming && ($0.alert.map { $0 <= now } ?? false) }
     }
 
-    func testResumingDaysLaterBringsBackAtMostOneDueSet() {
+    func testResumingOnALaterDayStartsTheNextDay() {
         let input = dayTwoInput()
         let tuesday = start.addingDays(1)
         let pausedAt = at(tuesday, 20, 7)
@@ -38,32 +38,70 @@ final class PauseTests: XCTestCase {
         let resumed = ScheduleEngine.resumed(input, pausedAt: pausedAt, now: now)
         let after = ScheduleEngine.resolve(resumed, now: now)
 
-        // Still Day 2: it carries on where it stopped.
-        XCTAssertEqual(resumed.dayNumber(on: now.date), 2)
+        // Day 2's leftovers count as missed; Day 3 starts today.
+        XCTAssertEqual(resumed.dayNumber(on: now.date), 3)
+        XCTAssertTrue(resumed.shifts.isEmpty)
+        XCTAssertLessThanOrEqual(due(after, now: now).count, 1)
+        XCTAssertTrue(due(after, now: now).allSatisfy { $0.day == 3 })
+        let dayTwo = after.day(2)?.sets ?? []
+        XCTAssertFalse(dayTwo.contains { $0.status == .upcoming })
+        XCTAssertEqual(dayTwo.filter { $0.status == .done }.count, before.day(2)?.sets.filter { $0.status == .done }.count)
+    }
+
+    func testResumingTheSameDayCarriesOn() {
+        let input = dayTwoInput()
+        let tuesday = start.addingDays(1)
+        let pausedAt = at(tuesday, 13, 7)
+        let now = at(tuesday, 14, 7)
+        let before = ScheduleEngine.resolve(input, now: pausedAt)
+        let after = ScheduleEngine.resolve(ScheduleEngine.resumed(input, pausedAt: pausedAt, now: now), now: now)
         XCTAssertLessThanOrEqual(due(after, now: now).count, 1)
         XCTAssertEqual(due(after, now: now).map(\.index), due(before, now: pausedAt).map(\.index))
-
-        let beforeSets = before.day(2)?.sets ?? []
-        let afterSets = after.day(2)?.sets ?? []
-        // Missed sets stay missed; done stay done; the rest keep their spacing from now.
-        for old in beforeSets {
-            guard let new = afterSets.first(where: { $0.index == old.index }) else { return XCTFail("set \(old.index) lost") }
-            XCTAssertEqual(new.status, old.status, "set \(old.index)")
-            XCTAssertEqual(pausedAt.minutes(until: old.grid), now.minutes(until: new.grid), "set \(old.index)")
+        for old in before.day(2)?.sets ?? [] {
+            guard let new = after.day(2)?.sets.first(where: { $0.index == old.index }) else { return XCTFail("set lost") }
+            // Statuses hold, except a set pushed past the day's limit, which counts as missed.
+            if old.grid.adding(minutes: 60) > at(tuesday, 22) {
+                XCTAssertEqual(new.status, old.status == .upcoming ? .missed : old.status, "set \(old.index)")
+            } else {
+                XCTAssertEqual(new.status, old.status, "set \(old.index)")
+                XCTAssertEqual(new.grid, old.grid.adding(minutes: 60), "set \(old.index)")
+            }
         }
+    }
+
+    func testNothingRingsAfterHoursAfterAPause() {
+        // Paused at 10 a.m. on Day 2, resumed at 6 p.m.: sets pushed past 10 p.m. (an hour before bed) count as missed.
+        let input = dayTwoInput()
+        let tuesday = start.addingDays(1)
+        let now = at(tuesday, 18)
+        let run = ScheduleEngine.resolve(ScheduleEngine.resumed(input, pausedAt: at(tuesday, 10), now: now), now: now)
+        let late = run.day(2)?.sets.filter { $0.grid > at(tuesday, 22) } ?? []
+        XCTAssertFalse(late.isEmpty)
+        XCTAssertTrue(late.allSatisfy { $0.status == .missed || $0.status == .done })
+        XCTAssertTrue(run.alertQueue(at: now).pending.filter { $0.day == 2 }.allSatisfy { $0.at <= at(tuesday, 22) })
+    }
+
+    func testABedtimeMovedLaterWithoutAPauseStillRings() {
+        var input = dayTwoInput()
+        let tuesday = start.addingDays(1)
+        input.events.append(.window(wake: wake, bed: ClockTime(hour: 1), at: at(tuesday, 12)))
+        let now = at(tuesday, 12, 5)
+        let run = ScheduleEngine.resolve(input, now: now)
+        let late = run.day(2)?.sets.filter { $0.grid > at(tuesday, 22) } ?? []
+        XCTAssertTrue(late.allSatisfy { $0.status == .upcoming && $0.alert != nil })
     }
 
     func testLoggingTheDueSetAfterResumeDoesNotBringAnother() {
         var input = dayTwoInput()
         let tuesday = start.addingDays(1)
-        let pausedAt = at(tuesday, 20, 7)
-        let now = at(start.addingDays(3), 7, 19)
+        let pausedAt = at(tuesday, 13, 7)
+        let now = at(tuesday, 15, 30)
         input = ScheduleEngine.resumed(input, pausedAt: pausedAt, now: now)
         for _ in 0..<3 {
             guard let set = due(ScheduleEngine.resolve(input, now: now), now: now).first else { break }
             input.events.append(.done(day: set.day, index: set.index, at: now))
         }
-        let logged = input.events.filter { if case .done(2, _, let when) = $0 { return when == now } else { return false } }
+        let logged = input.events.filter { if case .done(_, _, let when) = $0 { return when == now } else { return false } }
         XCTAssertLessThanOrEqual(logged.count, 1)
     }
 
@@ -97,8 +135,8 @@ final class PauseTests: XCTestCase {
     func testResponseTimesBeforeThePauseStayTheSame() {
         let input = dayTwoInput()
         let tuesday = start.addingDays(1)
-        let pausedAt = at(tuesday, 20, 7)
-        let now = at(start.addingDays(3), 7, 19)
+        let pausedAt = at(tuesday, 13, 7)
+        let now = at(tuesday, 14, 7)
         let before = InsightsEngine.run(input, now: pausedAt)
         let after = InsightsEngine.run(ScheduleEngine.resumed(input, pausedAt: pausedAt, now: now), now: now)
         XCTAssertEqual(after.medianResponseMinutes, before.medianResponseMinutes)

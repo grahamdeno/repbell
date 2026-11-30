@@ -9,10 +9,11 @@ import Foundation
 extension ScheduleEngine {
     /// The run input after a pause that started at `pausedAt` ends at `now`.
     ///
-    /// - Paused partway through a day: that day carries on from where it stopped. The set that was due is due now,
-    ///   and the rest keep their spacing from now.
-    /// - Paused after the day's sets were over: the next program day starts on the resume day (or tomorrow, if the
-    ///   resume is the same night).
+    /// - Resumed the same day it was paused: the day carries on from where it stopped. The set that was due is due
+    ///   now, and the rest keep their spacing from now; any that would land after the day's last allowed time count
+    ///   as missed and never ring.
+    /// - Resumed on a later day, once the paused day had begun: that day's leftover sets count as missed, and the
+    ///   next program day starts on the resume day (decision of 30 Nov 2026).
     /// - Paused before the day's first set: that day starts fresh at wake time on the resume day.
     public static func resumed(_ input: RunInput, pausedAt: CivilDateTime, now: CivilDateTime) -> RunInput {
         var run = input
@@ -23,17 +24,17 @@ extension ScheduleEngine {
         let remaining = sets.contains { $0.status == .upcoming }
         var dayGap = now.date.dayNumber - pausedAt.date.dayNumber
 
-        if started && !remaining {
-            // The day was over: the next day begins on the resume day.
-            dayGap = max(dayGap - 1, 0)
+        guard started else {
+            // Not begun: the day starts at wake on the resume day, as planned.
             moveDays(&run, by: dayGap)
             return run
         }
-        moveDays(&run, by: dayGap)
-        guard started else {
-            // Not begun: the day starts at wake on the resume day, as planned.
+        if dayGap > 0 || !remaining {
+            // A later day, or the day was over: leftovers count as missed and the next day begins on the resume day.
+            moveDays(&run, by: max(dayGap - 1, 0))
             return run
         }
+        // The same day: carry on.
         let slide = now.minutes - pausedAt.minutes
         if slide != 0 {
             run.shifts.append(TimeShift(day: programDay, minutes: slide, eventsBefore: run.events.count))

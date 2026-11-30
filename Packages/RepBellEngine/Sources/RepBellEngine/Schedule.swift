@@ -523,15 +523,20 @@ public enum ScheduleEngine {
             guard var sets = setsByDay[day], !sets.isEmpty else { continue }
             let date = input.date(forDay: day)
             let window = window(for: input, at: CivilDateTime(date: date, hour: 0, minute: 0))
-            // The day's last set has until bedtime. A pause that moved the rest of the day earlier moves that limit
-            // with it (never later).
-            let moved = input.shifts.filter { $0.day == day && $0.eventsBefore != nil }.reduce(0) { $0 + $1.minutes }
-            let end = CivilDateTime(date: date, minutes: lastAllowedMinutes(bed: window.bed, wake: window.wake) + min(moved, 0))
+            let end = CivilDateTime(date: date, minutes: lastAllowedMinutes(bed: window.bed, wake: window.wake))
+            // On a day a pause moved later, a set pushed past the day's last allowed time (with any bedtime change
+            // that day) counts as missed and never rings at night (decision of 30 Nov 2026).
+            let paused = input.shifts.contains { $0.day == day && $0.eventsBefore != nil }
+            let finalWindow = window(for: input, at: CivilDateTime(date: date, minutes: 1439))
+            let latest = CivilDateTime(date: date, minutes: lastAllowedMinutes(bed: finalWindow.bed, wake: finalWindow.wake))
             let ordered = sets.sorted { $0.index < $1.index }
             for offset in ordered.indices {
                 let current = ordered[offset]
                 guard let live = sets.firstIndex(where: { $0.index == current.index }), sets[live].status == .upcoming else { continue }
-                if offset + 1 < ordered.count {
+                if paused && current.grid > latest {
+                    sets[live].status = .missed
+                    sets[live].alert = nil
+                } else if offset + 1 < ordered.count {
                     let nextGrid = ordered[offset + 1].grid
                     if now >= nextGrid {
                         sets[live].status = .missed
