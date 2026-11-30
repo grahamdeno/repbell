@@ -212,8 +212,17 @@ public enum ScheduleEngine {
             )
         }
 
-        let ordered = input.events.sorted { $0.at < $1.at }
-        for event in ordered {
+        // A same-day pause's shift takes effect between the events logged before it and those after, so a Busy hour
+        // or snooze after the resume sees the moved times (30 Nov 2026).
+        let ordered = input.events.enumerated().sorted {
+            $0.element.at != $1.element.at ? $0.element.at < $1.element.at : $0.offset < $1.offset
+        }
+        var pauses = input.shifts.filter { $0.eventsBefore != nil }
+        for (offset, event) in ordered {
+            while let next = pauses.first, let before = next.eventsBefore, offset >= before {
+                applyShifts(&setsByDay, shifts: [next])
+                pauses.removeFirst()
+            }
             switch event {
             case .window(let wake, let bed, let at):
                 guard let number = input.dayNumber(on: at.date) else { continue }
@@ -247,7 +256,7 @@ public enum ScheduleEngine {
             }
         }
 
-        applyShifts(&setsByDay, shifts: input.shifts)
+        applyShifts(&setsByDay, shifts: pauses + input.shifts.filter { $0.eventsBefore == nil })
         applyMissed(&setsByDay, input: input, now: now)
 
         for index in days.indices {

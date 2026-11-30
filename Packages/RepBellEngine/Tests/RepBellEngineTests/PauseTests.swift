@@ -91,6 +91,23 @@ final class PauseTests: XCTestCase {
         XCTAssertTrue(late.allSatisfy { $0.status == .upcoming && $0.alert != nil })
     }
 
+    func testBusyAfterASameDayResumeUsesTheMovedTimes() {
+        let tuesday = start.addingDays(1)
+        var input = ScheduleEngine.resumed(dayTwoInput(), pausedAt: at(tuesday, 13, 7), now: at(tuesday, 15, 30))
+        let busyAt = at(tuesday, 15, 31)
+        let before = ScheduleEngine.resolve(input, now: busyAt).day(2)?.sets ?? []
+        input.events.append(.busy(at: busyAt))
+        let after = ScheduleEngine.resolve(input, now: busyAt).day(2)?.sets ?? []
+        for old in before where old.status == .upcoming {
+            guard let alert = old.alert, let new = after.first(where: { $0.index == old.index }) else { continue }
+            if alert >= busyAt && alert < busyAt.adding(minutes: 60) {
+                XCTAssertEqual(new.status, .missed, "set \(old.index) in the Busy hour")
+            } else if alert >= busyAt.adding(minutes: 60) {
+                XCTAssertEqual(new.status, .upcoming, "set \(old.index) after the Busy hour")
+            }
+        }
+    }
+
     func testLoggingTheDueSetAfterResumeDoesNotBringAnother() {
         var input = dayTwoInput()
         let tuesday = start.addingDays(1)

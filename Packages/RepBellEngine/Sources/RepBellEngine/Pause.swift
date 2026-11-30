@@ -1,11 +1,11 @@
 import Foundation
 
-/// Pausing stops the program's clock; resuming starts it again where it stopped (fixed 30 Nov 2026).
+/// Pause and resume (fixed 30 Nov 2026).
 ///
 /// Before this fix, a resume after a day or more moved the whole program day to today but slid only the sets still
 /// to do. Sets already done stayed at today's times, ahead of the slid ones, so sets that had been missed came back
-/// as due, one after another. Now the paused day moves as one piece, so at most one set is due on resume and missed
-/// sets stay missed.
+/// as due, one after another. Now a resume on a later day starts the next program day, a resume the same day moves
+/// the rest of that day as one piece, and nothing rings after the day's last allowed time.
 extension ScheduleEngine {
     /// The run input after a pause that started at `pausedAt` ends at `now`.
     ///
