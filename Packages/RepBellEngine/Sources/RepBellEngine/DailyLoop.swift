@@ -92,7 +92,10 @@ extension ScheduleEngine {
         let end = start.adding(minutes: 60)
         guard end > now else { return nil }
         var withoutBusy = input
-        withoutBusy.events.removeAll { if case .busy(let at) = $0 { return at == start } else { return false } }
+        // Remove it the way undo does, so a pause's count of earlier events stays right.
+        while let index = withoutBusy.events.lastIndex(where: { if case .busy(let at) = $0 { return at == start } else { return false } }) {
+            withoutBusy.removeEvent(at: index)
+        }
         let before = resolve(withoutBusy, now: start)
         let skipped = before.days.flatMap(\.sets).filter { set in
             guard set.status == .upcoming, let alert = set.alert else { return false }
