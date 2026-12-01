@@ -536,7 +536,7 @@ public enum ScheduleEngine {
             // On a day a pause moved later, a set pushed past the day's last allowed time (with any bedtime change
             // that day) counts as missed and never rings at night (decision of 30 Nov 2026).
             let paused = input.shifts.contains { $0.day == day && $0.eventsBefore != nil }
-            let finalWindow = window(for: input, at: CivilDateTime(date: date, minutes: 1439))
+            let finalWindow = ScheduleEngine.window(for: input, at: CivilDateTime(date: date, minutes: 1439))
             let latest = CivilDateTime(date: date, minutes: lastAllowedMinutes(bed: finalWindow.bed, wake: finalWindow.wake))
             let ordered = sets.sorted { $0.index < $1.index }
             for offset in ordered.indices {

@@ -22,7 +22,7 @@ extension ScheduleEngine {
         let sets = atPause.day(programDay)?.sets ?? []
         let started = sets.contains { $0.grid <= pausedAt }
         let remaining = sets.contains { $0.status == .upcoming }
-        var dayGap = now.date.dayNumber - pausedAt.date.dayNumber
+        let dayGap = now.date.dayNumber - pausedAt.date.dayNumber
 
         guard started else {
             // Not begun: the day starts at wake on the resume day, as planned.
