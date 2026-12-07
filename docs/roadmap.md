@@ -416,9 +416,10 @@ that I move regularly.
 
 ### 21. Bug: resume after a pause showed missed sets as due, one after another (approved 2026-11-30; in 1.0)
 - Now: after a pause of a day or more, missed sets came back as due one after another, so sets were logged wrongly.
-- Expected: Given a program paused for any length of time, when it resumes, at most one set is due, missed sets stay
-  missed, and the remaining sets keep their spacing from the moment of resume. A day paused after its sets ended
-  resumes on the next program day.
+- Expected: Given a program paused for any length of time, when it resumes, missed sets never come back as due one
+  after another. Resumed on a later day: the paused day's leftover sets count as missed and the next program day
+  starts that day. Resumed the same day: the day carries on, and any set that would land after the day's last
+  allowed time counts as missed and never rings. (Wording updated and approved 2026-12-07.)
 - Reproduce: pause on the evening of a day with some sets done and some missed, then resume two days later in the
   morning.
 
