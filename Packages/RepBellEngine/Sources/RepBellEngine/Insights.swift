@@ -62,10 +62,14 @@ public enum InsightsEngine {
         var gridByID: [String: CivilDateTime] = [:]
         for set in sets { gridByID[set.id] = set.grid }
         var responses: [(minutes: Int, hour: Int)] = []
-        for event in input.events {
+        for (offset, event) in input.events.enumerated() {
             switch event {
             case let .done(day, index, at):
-                guard let grid = gridByID["\(day).\(index)"] else { continue }
+                guard var grid = gridByID["\(day).\(index)"] else { continue }
+                // A set logged before a pause is measured against its time before the pause moved its day.
+                for shift in input.shifts where shift.day == day {
+                    if let before = shift.eventsBefore, offset < before { grid = grid.adding(minutes: -shift.minutes) }
+                }
                 responses.append((max(0, grid.minutes(until: at)), grid.minutes / 60))
             case .snooze:
                 out.snoozes += 1
